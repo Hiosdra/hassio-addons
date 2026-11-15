@@ -1,7 +1,7 @@
 name: pg_auto_failover monitor
-version: "0.1.0"
+version: "0.2.0"
 slug: pgaf_monitor
-description: pg_auto_failover monitor for two PostgreSQL nodes. PoC stage, trust authentication, LAN use only.
+description: pg_auto_failover monitor for two PostgreSQL nodes. SCRAM-SHA-256, LAN use. PoC stage, not production.
 url: https://github.com/Hiosdra/hassio-addons
 arch:
   - amd64
@@ -12,5 +12,7 @@ ports:
   5432/tcp: 5432
 map:
   - data:rw
-options: {}
-schema: {}
+options:
+  monitor_password: ""
+schema:
+  monitor_password: password

@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg git make gcc build-essential bison flex \
       zlib1g-dev libssl-dev libreadline-dev libedit-dev libkrb5-dev libncurses-dev \
       libpam0g-dev libselinux1-dev libicu-dev libzstd-dev liblz4-dev libxslt1-dev \
-      libxml2-dev libcurl4-gnutls-dev uuid-dev postgresql-common libpq-dev util-linux \
+      libxml2-dev libcurl4-gnutls-dev uuid-dev postgresql-common libpq-dev util-linux jq \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /usr/share/keyrings/pgdg.gpg \
