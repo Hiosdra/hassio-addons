@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg git make gcc build-essential bison flex \
       zlib1g-dev libssl-dev libreadline-dev libedit-dev libkrb5-dev libncurses-dev \
       libpam0g-dev libselinux1-dev libicu-dev libzstd-dev liblz4-dev libxslt1-dev \
-      libxml2-dev libcurl4-gnutls-dev uuid-dev postgresql-common libpq-dev util-linux jq \
+      libxml2-dev libcurl4-gnutls-dev uuid-dev postgresql-common libpq-dev util-linux jq python3 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /usr/share/keyrings/pgdg.gpg \
@@ -31,6 +31,7 @@ RUN git clone https://github.com/hapostgres/pg_auto_failover.git /usr/src/pg_aut
 
 RUN useradd --uid 1000 --create-home pgaf && install -d -o pgaf -g pgaf -m 2775 /var/run/postgresql
 COPY run.sh /run.sh
+COPY failback-observer.py failback-sample.sql /usr/local/lib/pgaf/
 RUN chmod 0755 /run.sh
 
 EXPOSE 5432

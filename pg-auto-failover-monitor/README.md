@@ -14,5 +14,13 @@ Runs the `pg_auto_failover` monitor for two PostgreSQL nodes (issue #10, Authent
 - The monitor data folder carries a marker file. Data created by an older version without SCRAM is refused. To reinstall, uninstall the add-on (this removes its data) and install it again. This is safe only while no node has joined.
 - Local connections inside the container stay `trust`. Remote connections need the password.
 - TLS is self-signed (`--ssl-self-signed`). It protects the traffic on the LAN but does not prevent a man-in-the-middle.
-- Not production: the monitor has no failback logic. The failback controller is a separate step.
+- The optional failback observer reads the monitor and reports when the database pair has met its stability window. The application handoff and VIP checks have their own acceptance gates.
+
+## Observe failback eligibility
+
+Set `failback_observe: true` together with the monitor's formation name, preferred node name, and peer node name. For the isolated Authentik setup the values are `authentik-ha-test`, `ct105-test`, and `ugreen-test` respectively.
+
+The observer queries the local monitor in read-only mode every five seconds. It requires exactly the configured pair in group 0, with the peer as primary and the preferred node as secondary. Both reported and assigned roles must agree. Both nodes must be healthy and reporting recently, the preferred node must be eligible for promotion, and the two nodes must report the same timeline and WAL position. The observer also checks that the preferred PostgreSQL listener responds.
+
+The five-minute timer restarts after a monitor or listener failure, a change in the pair or monitor events, a gap in sampling, or a process restart. The only output is a log line. The observer never requests promotion or routes application traffic.
 - The monitor is built from a pinned upstream commit (`PGAF_REF` in the Dockerfile), the commit used in the PoC runs.
