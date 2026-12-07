@@ -17,6 +17,12 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
 HOST = re.compile(r"[A-Za-z0-9:][A-Za-z0-9.:-]{0,252}")
 
 
+@dataclass(frozen=True)
+class MonitorSample:
+    episode: tuple
+    wal_caught_up: bool
+
+
 @dataclass
 class StabilityWindow:
     episode: tuple | None = None
@@ -54,14 +60,17 @@ def monitor_query(formation: str, preferred: str, peer: str, episode: tuple | No
     ).stdout.strip()
 
 
-def monitor_sample(formation: str, preferred: str, peer: str) -> tuple | None:
+def monitor_sample(formation: str, preferred: str, peer: str) -> MonitorSample | None:
     try:
         sample = monitor_query(formation, preferred, peer)
         if not sample:
             return None
         row = json.loads(sample)
         host, port = row["host"], row["port"]
+        caught_up = row["wal_caught_up"]
         if not HOST.fullmatch(host) or not isinstance(port, int) or not 1 <= port <= 65535:
+            return None
+        if not isinstance(caught_up, bool):
             return None
         subprocess.run(
             [
@@ -71,19 +80,24 @@ def monitor_sample(formation: str, preferred: str, peer: str) -> tuple | None:
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             timeout=3, check=True,
         )
-        return tuple(row["episode"])
+        return MonitorSample(tuple(row["episode"]), caught_up)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return None
 
 
-def request_promotion(formation: str, preferred: str, peer: str, episode: tuple) -> str:
+def request_promotion(formation: str, preferred: str, peer: str, episode: tuple) -> str | None:
     try:
         result = monitor_query(formation, preferred, peer, episode)
     except (OSError, subprocess.SubprocessError):
-        return "promotion outcome unknown; inspect the monitor before requesting another promotion"
+        result = None
+    if result == "":
+        # No matching SQL row means the promotion function was never called.
+        return None
     if result == "true":
         return "monitor accepted promotion of the preferred node"
-    return "promotion skipped because the eligible episode changed or the preferred node already leads"
+    if result == "false":
+        return "monitor declined promotion of the preferred node"
+    return "promotion outcome unknown; inspect the monitor before requesting another promotion"
 
 
 def main() -> None:
@@ -99,7 +113,7 @@ def main() -> None:
         parser.error("the preferred and peer node names must differ")
 
     messages = {
-        "waiting": "waiting for a fresh, healthy and synchronized pair",
+        "waiting": "waiting for a fresh, healthy pair",
         "tracking": "tracking the five-minute stability window",
         "eligible": "PostgreSQL stability window satisfied",
     }
@@ -107,15 +121,18 @@ def main() -> None:
     previous = None
     attempted_episode = None
     while True:
-        episode = monitor_sample(args.formation, args.preferred, args.peer)
+        sample = monitor_sample(args.formation, args.preferred, args.peer)
+        episode = sample.episode if sample is not None else None
         state = window.observe(episode, time.clock_gettime(time.CLOCK_BOOTTIME))
         if state != previous:
             print(f"failback observer ({args.formation}): {messages[state]}", flush=True)
             previous = state
-        if args.apply and state == "eligible" and episode is not None and episode != attempted_episode:
-            attempted_episode = episode
-            result = request_promotion(args.formation, args.preferred, args.peer, episode)
-            print(f"failback observer ({args.formation}): {result}", flush=True)
+        if args.apply and state == "eligible" and sample is not None and sample.wal_caught_up:
+            if sample.episode != attempted_episode:
+                result = request_promotion(args.formation, args.preferred, args.peer, sample.episode)
+                if result is not None:
+                    attempted_episode = sample.episode
+                    print(f"failback observer ({args.formation}): {result}", flush=True)
         time.sleep(POLL_SECONDS)
 
 

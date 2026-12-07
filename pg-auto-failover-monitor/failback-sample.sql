@@ -15,7 +15,8 @@ SELECT jsonb_build_object(
         ), 0)
     ),
     'host', s.nodehost,
-    'port', s.nodeport
+    'port', s.nodeport,
+    'wal_caught_up', p.reportedlsn = s.reportedlsn
 ) AS sample
 FROM nodes AS p CROSS JOIN nodes AS s
 WHERE (SELECT count(*) FROM nodes) = 2
@@ -33,10 +34,13 @@ WHERE (SELECT count(*) FROM nodes) = 2
   AND p.replication_stall_since IS NULL AND s.replication_stall_since IS NULL
   AND p.sysidentifier = s.sysidentifier
   AND p.reportedtli = s.reportedtli
-  AND p.reportedlsn = s.reportedlsn AND s.reportedlsn > '0/0'::pg_lsn
+  AND p.reportedlsn > '0/0'::pg_lsn AND s.reportedlsn > '0/0'::pg_lsn
 )
 SELECT CASE WHEN :'apply' = 'true'
             THEN to_jsonb(pgautofailover.perform_promotion(:'formation', :'preferred'))
             ELSE sample END
 FROM eligible
-WHERE :'apply' <> 'true' OR sample->'episode' = :'episode'::jsonb;
+WHERE :'apply' <> 'true' OR (
+    sample->'episode' = :'episode'::jsonb
+    AND sample->'wal_caught_up' = 'true'::jsonb
+);

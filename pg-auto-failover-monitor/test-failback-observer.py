@@ -3,11 +3,13 @@
 import runpy
 from pathlib import Path
 import subprocess
+import time
 import unittest
 from unittest.mock import Mock, patch
 
 observer = runpy.run_path(str(Path(__file__).with_name("failback-observer.py")))
 StabilityWindow = observer["StabilityWindow"]
+MonitorSample = observer["MonitorSample"]
 PAIR = (1, 2, 4, "primary-time", "secondary-time", 10)
 NEW_EVENT = (1, 2, 4, "primary-time", "secondary-time", 11)
 
@@ -61,15 +63,38 @@ class GuardedPromotionTest(unittest.TestCase):
             self.assertIn('episode=[1, 2, 4, "primary-time", "secondary-time", 10]', runner.call_args.args[0])
             self.assertIn("default_transaction_read_only=off", runner.call_args.kwargs["env"]["PGOPTIONS"])
 
-    def test_distinguishes_confirmed_promotion_a_changed_episode_and_an_unknown_result(self):
+    def test_distinguishes_confirmed_promotion_an_unmet_guard_and_an_unknown_result(self):
         promote = observer["request_promotion"]
         unavailable = subprocess.TimeoutExpired("psql", 4)
         query = Mock(side_effect=["true", "", unavailable])
         with patch.dict(promote.__globals__, monitor_query=query):
             self.assertIn("accepted promotion", promote("test", "preferred", "peer", PAIR))
-            self.assertIn("promotion skipped", promote("test", "preferred", "peer", PAIR))
+            self.assertIsNone(promote("test", "preferred", "peer", PAIR))
             self.assertIn("outcome unknown", promote("test", "preferred", "peer", PAIR))
         self.assertEqual(query.call_count, 3)
+
+    def test_brief_wal_mismatch_preserves_the_window_and_the_final_guard(self):
+        main = observer["main"]
+        samples = Mock(side_effect=[MonitorSample(PAIR, False)] * 61 + [MonitorSample(PAIR, True)] * 3)
+        attempted_at = []
+
+        def promote(*args):
+            attempted_at.append(samples.call_count)
+            return None if len(attempted_at) == 1 else "monitor accepted promotion"
+
+        args = ["observer", "--formation", "test", "--preferred", "preferred", "--peer", "peer", "--apply"]
+        with (
+            patch("sys.argv", args),
+            patch("builtins.print"),
+            patch.object(time, "CLOCK_BOOTTIME", 0, create=True),
+            patch.object(time, "clock_gettime", side_effect=range(0, 320, 5), create=True),
+            patch.object(time, "sleep", side_effect=[None] * 63 + [KeyboardInterrupt]),
+            patch.dict(main.__globals__, monitor_sample=samples, request_promotion=promote),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            main()
+
+        self.assertEqual(attempted_at, [62, 63])
 
 
 if __name__ == "__main__":
