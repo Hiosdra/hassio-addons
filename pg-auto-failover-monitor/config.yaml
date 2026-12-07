@@ -1,5 +1,5 @@
 name: pg_auto_failover monitor
-version: "0.3.1"
+version: "0.3.2"
 slug: pgaf_monitor
 description: pg_auto_failover monitor for two PostgreSQL nodes. SCRAM-SHA-256, LAN use. PoC stage, not production.
 url: https://github.com/Hiosdra/hassio-addons
@@ -17,12 +17,14 @@ options:
   allowed_networks:
     - "192.168.0.0/16"
   failback_observe: false
+  failback_apply: false
   failback_formation: ""
   failback_preferred_node: ""
   failback_peer_node: ""
 schema:
   monitor_password: password
   failback_observe: bool?
+  failback_apply: bool?
   failback_formation: str?
   failback_preferred_node: str?
   failback_peer_node: str?

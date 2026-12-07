@@ -20,6 +20,8 @@ Runs the `pg_auto_failover` monitor for two PostgreSQL nodes (issue #10, Authent
 
 Set `failback_observe: true` together with the monitor's formation name, preferred node name, and peer node name. For the isolated Authentik setup the values are `authentik-ha-test`, `ct105-test`, and `ugreen-test` respectively.
 
+Automatic promotion also requires `failback_apply: true`; it is disabled by default. Once the five-minute window passes, one request targets the preferred node by name. That statement rechecks the same episode, matching WAL positions and fresh node reports before invoking the monitor. An uncertain result is logged without retrying the same episode. The host controllers reconcile the application and VIP against the database roles. Validate that entire handoff in isolation before enabling automatic promotion on a production formation.
+
 The observer queries the local monitor in read-only mode every five seconds. It requires exactly the configured pair in group 0, with the peer as primary and the preferred node as secondary. Both reported and assigned roles must agree. Both nodes must be healthy and reporting recently, the preferred node must be eligible for promotion, and the two nodes must report the same timeline and WAL position. The observer also checks that the preferred PostgreSQL listener responds.
 
 The five-minute timer restarts after a monitor or listener failure, a change in the pair or monitor events, a gap in sampling, or a process restart. The only output is a log line. The observer never requests promotion or routes application traffic.

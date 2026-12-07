@@ -1,13 +1,12 @@
--- A healthy two-node PostgreSQL group with the preferred node fully caught up.
--- Executed on the monitor's Unix socket in a read-only session.
+-- Recheck the healthy pair and its episode in the promotion statement itself.
 WITH nodes AS (
     SELECT n.*
     FROM pgautofailover.node AS n
     JOIN pgautofailover.formation AS f USING (formationid)
     WHERE n.formationid = :'formation' AND n.groupid = 0 AND f.kind = 'pgsql'
-)
-SELECT json_build_object(
-    'episode', json_build_array(
+), eligible AS (
+SELECT jsonb_build_object(
+    'episode', jsonb_build_array(
         p.nodeid, s.nodeid, p.reportedtli, p.statechangetime, s.statechangetime,
         COALESCE((
             SELECT max(eventid)
@@ -17,7 +16,7 @@ SELECT json_build_object(
     ),
     'host', s.nodehost,
     'port', s.nodeport
-)
+) AS sample
 FROM nodes AS p CROSS JOIN nodes AS s
 WHERE (SELECT count(*) FROM nodes) = 2
   AND p.nodename = :'peer' AND s.nodename = :'preferred'
@@ -34,4 +33,10 @@ WHERE (SELECT count(*) FROM nodes) = 2
   AND p.replication_stall_since IS NULL AND s.replication_stall_since IS NULL
   AND p.sysidentifier = s.sysidentifier
   AND p.reportedtli = s.reportedtli
-  AND p.reportedlsn = s.reportedlsn AND s.reportedlsn > '0/0'::pg_lsn;
+  AND p.reportedlsn = s.reportedlsn AND s.reportedlsn > '0/0'::pg_lsn
+)
+SELECT CASE WHEN :'apply' = 'true'
+            THEN to_jsonb(pgautofailover.perform_promotion(:'formation', :'preferred'))
+            ELSE sample END
+FROM eligible
+WHERE :'apply' <> 'true' OR sample->'episode' = :'episode'::jsonb;

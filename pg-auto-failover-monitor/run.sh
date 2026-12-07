@@ -91,8 +91,11 @@ if jq -e '.failback_observe == true' "$OPTIONS" >/dev/null 2>&1; then
   formation=$(jq -r '.failback_formation // ""' "$OPTIONS")
   preferred=$(jq -r '.failback_preferred_node // ""' "$OPTIONS")
   peer=$(jq -r '.failback_peer_node // ""' "$OPTIONS")
-  $AS_PGAF python3 /usr/local/lib/pgaf/failback-observer.py \
-    --formation "$formation" --preferred "$preferred" --peer "$peer" &
+  failback_args=(--formation "$formation" --preferred "$preferred" --peer "$peer")
+  if jq -e '.failback_apply == true' "$OPTIONS" >/dev/null 2>&1; then
+    failback_args+=(--apply)
+  fi
+  $AS_PGAF python3 /usr/local/lib/pgaf/failback-observer.py "${failback_args[@]}" &
 fi
 
 echo "pg_auto_failover monitor: starting"

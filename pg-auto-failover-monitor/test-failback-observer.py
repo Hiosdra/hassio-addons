@@ -2,7 +2,9 @@
 
 import runpy
 from pathlib import Path
+import subprocess
 import unittest
+from unittest.mock import Mock, patch
 
 observer = runpy.run_path(str(Path(__file__).with_name("failback-observer.py")))
 StabilityWindow = observer["StabilityWindow"]
@@ -44,6 +46,30 @@ class FailbackWindowTest(unittest.TestCase):
         for seconds in range(0, 301, 5):
             window.observe(PAIR, seconds)
         self.assertEqual(StabilityWindow().observe(PAIR, 305), "tracking")
+
+
+class GuardedPromotionTest(unittest.TestCase):
+    def test_reads_stay_read_only_and_promotion_rechecks_the_same_episode(self):
+        query = observer["monitor_query"]
+        runner = Mock(return_value=Mock(stdout="true\n"))
+        with patch.object(subprocess, "run", runner):
+            query("formation-test", "preferred", "peer")
+            self.assertIn("apply=false", runner.call_args.args[0])
+            self.assertIn("default_transaction_read_only=on", runner.call_args.kwargs["env"]["PGOPTIONS"])
+            query("formation-test", "preferred", "peer", PAIR)
+            self.assertIn("apply=true", runner.call_args.args[0])
+            self.assertIn('episode=[1, 2, 4, "primary-time", "secondary-time", 10]', runner.call_args.args[0])
+            self.assertIn("default_transaction_read_only=off", runner.call_args.kwargs["env"]["PGOPTIONS"])
+
+    def test_distinguishes_confirmed_promotion_a_changed_episode_and_an_unknown_result(self):
+        promote = observer["request_promotion"]
+        unavailable = subprocess.TimeoutExpired("psql", 4)
+        query = Mock(side_effect=["true", "", unavailable])
+        with patch.dict(promote.__globals__, monitor_query=query):
+            self.assertIn("accepted promotion", promote("test", "preferred", "peer", PAIR))
+            self.assertIn("promotion skipped", promote("test", "preferred", "peer", PAIR))
+            self.assertIn("outcome unknown", promote("test", "preferred", "peer", PAIR))
+        self.assertEqual(query.call_count, 3)
 
 
 if __name__ == "__main__":
