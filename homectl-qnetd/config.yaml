@@ -1,0 +1,13 @@
+name: homectl quorum witness
+version: "0.1.0"
+slug: homectl_qnetd
+description: Independent Corosync QNetd vote for two homectl nodes
+arch:
+  - amd64
+init: false
+startup: services
+boot: manual
+ports:
+  5403/tcp: null
+options: {}
+schema: {}
