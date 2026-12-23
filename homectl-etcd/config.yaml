@@ -1,0 +1,35 @@
+name: homectl etcd witness
+version: "0.1.0"
+slug: homectl_etcd
+description: Third etcd member for two homectl nodes. Stores only encrypted homectl data.
+url: https://github.com/Hiosdra/hassio-addons
+arch:
+  - amd64
+init: false
+startup: services
+boot: manual
+ports:
+  2380/tcp: null
+ports_description:
+  2380/tcp: Mutual TLS traffic from the two homectl nodes
+# An etcd member must never return with older data. See README.md.
+backup_exclude:
+  - etcd
+options:
+  name: witness
+  address: ""
+  cluster: ""
+  cluster_token: ""
+  cluster_state: new
+  ca_crt: ""
+  etcd_crt: ""
+  etcd_key: ""
+schema:
+  name: "match(^[a-z0-9-]{1,32}$)"
+  address: "match(^([0-9]{1,3}(\\.[0-9]{1,3}){3})?$)"
+  cluster: str
+  cluster_token: str
+  cluster_state: list(new|existing)
+  ca_crt: str
+  etcd_crt: str
+  etcd_key: password
